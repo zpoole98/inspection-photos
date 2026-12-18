@@ -37,7 +37,7 @@ button:disabled{opacity:.4}
 input[type=file]{display:none}
 #vin{font-size:28px;letter-spacing:6px;text-align:center;text-transform:uppercase;font-weight:700;width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-.row{display:grid;grid-template-columns:26px 40px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--bd)}
+.row{display:grid;grid-template-columns:24px 34px 40px 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--bd)}
 .num{color:var(--mut);font-size:13px;text-align:center}
 .th{width:40px;height:40px;border-radius:8px;background:var(--bg);border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:20px}
 .th img{width:100%;height:100%;object-fit:cover}
@@ -45,6 +45,8 @@ input[type=file]{display:none}
 .tx small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.ok .tx{color:var(--ok)}
 .rb{display:flex;gap:6px}
+.ck{width:22px;height:22px;accent-color:var(--ac)}
+.row.off .tx,.row.off .th,.row.off .num{opacity:.4}
 .rb .btn,.rb button{padding:7px 10px;font-size:14px}
 .path{font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all;margin:6px 0 0}
 .bar{height:8px;background:var(--bd);border-radius:4px;overflow:hidden;margin-top:10px}
@@ -102,14 +104,17 @@ const ta=["Windshield exterior (perpendicular)","Windshield interior"];
 for(const s of ["L","R"])for(let i=1;i<=6;i++)ta.push(`${s}${i} complete exterior`,`${s}${i} complete interior`);
 ta.push("Swing door TA complete exterior","Swing door TA complete interior","OEM cargo glass complete exterior","OEM cargo glass complete interior","OEM lift gate glass complete exterior","OEM lift gate glass complete interior");
 const CATS=[
-{name:"Transparent Armor",items:L(1,ta)},
+{name:"Transparent Armor",items:L(1,ta).flatMap(([n,t])=>n===30?[[30.1,t+", left"],[30.2,t+", right"]]:[[n,t]])},
 {name:"Engine Compartment",items:[[33,"Complete engine, focused on middle"],[35,"Complete engine, focused on left"],[36,"Complete engine, focused on right"],[37,"Complete engine, focused on middle above"],[38,"Hood light while illuminated"]]},
 {name:"Operation Control",items:L(39,["Keys: ignition, swing door and gas","Interior controls while running: instrument panel, horn, steering wheel tilt, wipers/washers front/rear, radio","Interior lights: dome, glove, map and reading lights","Interior operation: heater, power door locks, power windows, side mirrors (electronic)","Front operating lights: headlights high/low, parking, hazard and emergency lights","Rear operating lights: brake, reverse, hazard, emergency and driving lights"])},
-{name:"Special Equipment",items:L(45,["Armor and OEM label (if possible)","Locking gas cap and label (diesel only)","Left front tire: manufacturer, size, load rating"])},
+{name:"Special Equipment",items:L(45,["Armor and OEM label (if possible)","Locking gas cap and label (diesel only)","Left front tire: manufacturer, size, load rating"]).flatMap(([n,t])=>n===45?[...[1,2,3,4,5,6,7,8,9].map(i=>[Number("45."+i),t+" "+i])]:[[n,t]])},
 {name:"Exterior",items:L(48,["Middle hood belt line","45° angle centering left headlight","45° angle centering right headlight","Perpendicular to car, left centerline","Perpendicular to car, right centerline","Middle rear bumper belt line","45° angle centering left brake light","45° angle centering right brake light","VIDEO: Start at driver’s door, circle front of vehicle to passenger door","VIDEO: Start at driver’s door, circle rear of vehicle to passenger door","Roof from rear of vehicle","Roof from front of vehicle"])},
 {name:"Interior",items:L(60,["Center of dash from A pillar to radio, left side","Center of dash from A pillar to radio, right side","Center console","Left front door open","Left rear door open","Right front door open","Right rear door open","Side door open (van)","Open, swing door closed (if present): cargo, trunk or barn door","Inside swing door while open","All doors open, center of cargo area","From rear of vehicle: front headliner (seats folded down)","From front of vehicle: rear headliner (seats folded down)"])}
 ];
 const st={};CATS.forEach(c=>st[c.name]={slots:{},extras:[]});
+let off=new Set();try{off=new Set(JSON.parse(localStorage.getItem("insp_off")||"[]"));}catch(e){}
+const saveOff=()=>{try{localStorage.setItem("insp_off",JSON.stringify([...off]));}catch(e){}};
+const on=n=>!off.has(String(n));
 const isVid=f=>/^video\//.test(f.type)||/\.(mov|mp4|avi|wmv)$/i.test(f.name);
 const isVS=t=>t.startsWith("VIDEO:");
 const ext=f=>(f.name.match(/\.[^.]+$/)||[".jpg"])[0].toLowerCase().replace(".jpeg",".jpg");
@@ -162,31 +167,36 @@ async function bulk(c,files){
   for(const f of files)items.push(await mk(f));
   items.sort((a,b)=>a.date-b.date);
   for(const it of items){
-    const slot=c.items.find(([n,t])=>!s.slots[n]&&isVS(t)===isVid(it.file));
+    const slot=c.items.find(([n,t])=>on(n)&&!s.slots[n]&&isVS(t)===isVid(it.file));
     if(slot)s.slots[slot[0]]=it;else s.extras.push(it);
   }
   renderCat(c);update();
 }
 function renderCat(c){
-  const s=st[c.name],d=c.el,done=c.items.filter(([n])=>s.slots[n]).length;
+  const s=st[c.name],d=c.el,act=c.items.filter(([n])=>on(n)),done=act.filter(([n])=>s.slots[n]).length;
   const sm=d.querySelector("summary");
-  sm.querySelector(".cnt").textContent=`${done}/${c.items.length}`+(s.extras.length?` +${s.extras.length}`:"");
-  sm.classList.toggle("done",done===c.items.length);
+  sm.querySelector(".cnt").textContent=`${done}/${act.length}`+(s.extras.length?` +${s.extras.length}`:"");
+  sm.classList.toggle("done",done===act.length&&act.length>0);
   const body=d.querySelector(".body");body.textContent="";
   const bar=el("div","acts");
   bar.append(fileLabel("Add photos in order",true,f=>bulk(c,f)));
+  const setAll=v=>{c.items.forEach(([n])=>{const k=String(n);if(v)off.delete(k);else{off.add(k);if(s.slots[n]){s.extras.push(s.slots[n]);delete s.slots[n];}}});saveOff();renderCat(c);update();};
+  const ba=el("button","sec","All"),bn=el("button","sec","None");ba.onclick=()=>setAll(true);bn.onclick=()=>setAll(false);bar.append(ba,bn);
   if(done||s.extras.length){const b=el("button","sec","Clear");b.onclick=()=>{s.slots={};s.extras=[];renderCat(c);update();};bar.append(b);}
   body.append(bar);
   if(s.extras.length)body.append(el("p","mut",`${s.extras.length} extra file${s.extras.length===1?"":"s"} will be saved as Extra_001…`));
   c.items.forEach(([n,t])=>{
-    const it=s.slots[n],row=el("div","row"+(it?" ok":""));
+    const isOn=on(n),it=s.slots[n],row=el("div","row"+(it?" ok":"")+(isOn?"":" off"));
     const th=el("span","th");
     if(it){if(isVid(it.file))th.textContent="🎬";else{const im=new Image();im.src=URL.createObjectURL(it.file);th.append(im);}}
     const tx=el("div","tx",t);if(it){tx.append(el("small",null,it.file.name));if(it.status)tx.append(el("small","st-"+it.status,{dup:"✓ Already in folder: "+it.match,diff:"⚠ Folder has a different photo: "+it.match,new:"＋ New"}[it.status]));}
     const rb=el("div","rb");
     rb.append(fileLabel(it?"Swap":"Add",false,async f=>{s.slots[n]=await mk(f[0]);renderCat(c);update();},it?"sec":""));
     if(it){const x=el("button","x","✕");x.onclick=()=>{delete s.slots[n];renderCat(c);update();};rb.append(x);}
-    row.append(el("span","num",n),th,tx,rb);body.append(row);
+    if(!isOn)rb.textContent="";
+    const cb=document.createElement("input");cb.type="checkbox";cb.checked=isOn;cb.className="ck";cb.setAttribute("aria-label","Need shot "+n);
+    cb.onchange=()=>{const k=String(n);if(cb.checked)off.delete(k);else{off.add(k);if(s.slots[n]){s.extras.push(s.slots[n]);delete s.slots[n];}}saveOff();renderCat(c);update();};
+    row.append(cb,el("span","num",n),th,tx,rb);body.append(row);
   });
 }
 CATS.forEach(c=>{
@@ -208,7 +218,7 @@ function plan(){
 }
 function update(){
   let shots=0,all=0,ex=0;
-  CATS.forEach(c=>{const s=st[c.name];all+=c.items.length;shots+=c.items.filter(([n])=>s.slots[n]).length;ex+=s.extras.length;});
+  CATS.forEach(c=>{const s=st[c.name];all+=c.items.filter(([n])=>on(n)).length;shots+=c.items.filter(([n])=>on(n)&&s.slots[n]).length;ex+=s.extras.length;});
   const v=vin();
   $("sum").textContent=`${shots} of ${all} shots filled`+(ex?` · ${ex} extra${ex===1?"":"s"}`:"");
   $("tree").textContent=`${v||"VIN"} ${ROOT}/`;
@@ -239,7 +249,7 @@ async function compare(){
     }
     all.forEach(it=>{if(it.status==="dup")dup++;else if(it.status==="diff")diff++;else nw++;});
   }
-  const only=ref.filter(r=>!seen.has(r)).map(r=>r.num?"#"+r.num:r.name);
+  const only=ref.filter(r=>!seen.has(r)&&!(r.num!=null&&off.has(String(r.num)))).map(r=>r.num?"#"+r.num:r.name);
   const out=[`✓ ${dup} already in folder · ⚠ ${diff} different · ＋ ${nw} new · ${only.length} only in folder`];
   const rv=[...new Set(ref.map(r=>r.vin).filter(Boolean))];
   if(rv.length&&vin().length===4&&!rv.includes(vin()))out.push(`Folder VIN is ${rv.join("/")}, but you entered ${vin()}.`);
@@ -250,7 +260,7 @@ async function compare(){
 }
 (()=>{const l=el("label","btn","Choose files from folder"),i=document.createElement("input");i.type="file";i.accept="image/*,video/*";i.multiple=true;
   i.addEventListener("change",()=>{const f=[...i.files];if(!f.length)return;i.value="";
-    ref=f.map(file=>{const m=file.name.match(/^([A-Za-z0-9]{4})_(\d{2})_/);return{file,name:file.name,num:m?+m[2]:null,vin:m?m[1].toUpperCase():null};});
+    ref=f.map(file=>{const m=file.name.match(/^([A-Za-z0-9]{4})_(\d{2}(?:\.\d)?)_/);return{file,name:file.name,num:m?+m[2]:null,vin:m?m[1].toUpperCase():null};});
     $("skipL").hidden=false;$("cmpRes").textContent="Comparing…";compare();});
   l.append(i);$("cmpPick").append(l);})();
 const _u=update;update=function(){_u();if(ref.length)compare();};
